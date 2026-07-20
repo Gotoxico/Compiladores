@@ -68,6 +68,7 @@ token_specification = [
     # Operadores lógicos
     ('or', r'\bor\b'),
     ('and', r'\band\b'),
+    ('not', r'\bnot\b'),
 
     # Identificador genérico
     ('MISMATCH_identificador', r'[A-Za-z_][A-Za-z0-9_]{10,}'),
@@ -123,11 +124,3 @@ class lexer:
             col_end = end - self.line_start
 
             yield Token(kind, lexeme, self.line_num, col_start, col_end)
-
-
-
-
-
-
-
-

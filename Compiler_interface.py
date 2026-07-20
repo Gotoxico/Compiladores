@@ -132,7 +132,7 @@ label_linhas = criar_card(sidebar, "Código Fonte", "0 linhas", lambda: mostrar(
 label_tokens = criar_card(sidebar, "Análise Léxica", "0 tokens", lambda: mostrar(frame_lexico))
 label_simbolos = criar_card(sidebar, "Símbolos", "0 Símbolos", lambda: mostrar(frame_simbolos))
 label_erros = criar_card(sidebar, "Análise Sintática", "0 erros", lambda: mostrar(frame_sintatico))
-label_identificadores = criar_card(sidebar, "Análise Semântica", "0 nós", lambda: mostrar(frame_semantico))
+label_semantico = criar_card(sidebar, "Análise Semântica", "0 erros", lambda: mostrar(frame_semantico))
 
 # ================= TOPBAR =================
 
@@ -208,11 +208,12 @@ def compilar():
         ), tags=("mismatch",))
 
     try:
-        symbols, errors, treeNode = compilador.compile(codigo)
+        symbols, errors, semantic_errors, treeNode = compilador.compile(codigo)
         
         for i in tabela_simbolos.get_children(): tabela_simbolos.delete(i)
         for i in tabela_erros_sintatico.get_children(): tabela_erros_sintatico.delete(i)
         for i in tree_sintatica.get_children(): tree_sintatica.delete(i)
+        for i in tabela_erros_semantico.get_children(): tabela_erros_semantico.delete(i)
         
         animacao_estado["passos"] = []
         animacao_estado["indice"] = 0
@@ -221,11 +222,15 @@ def compilar():
 
         label_simbolos.config(text=f"{len(symbols.symbols)} símbolos")
         for sym in symbols.symbols:
-            tabela_simbolos.insert("", "end", values=(sym.name, sym.type, sym.category, sym.value, sym.passed_as, sym.used, sym.lexical_level, sym.scope))
+            tabela_simbolos.insert("", "end", values=(sym.name, sym.type, sym.category, sym.passed_as, sym.used, sym.lexical_level, sym.scope))
 
         label_erros.config(text=f"{len(errors)} erros")
         for err in errors:
             tabela_erros_sintatico.insert("", "end", values=(err["message"], err["line"], err["col"]))
+
+        label_semantico.config(text=f"{len(semantic_errors)} erros")
+        for err in semantic_errors:
+            tabela_erros_semantico.insert("", "end", values=(err["message"], err["line"], err["col"]))
 
         mapear_arvore_para_passos(treeNode)
         
@@ -247,8 +252,12 @@ def novo():
     label_tokens.config(text="0 tokens")
     label_erros.config(text="0 erros")
     label_simbolos.config(text="0 símbolos")
+    label_semantico.config(text="0 erros")
     for i in tabela_erros_sintatico.get_children():
         tabela_erros_sintatico.delete(i)
+
+    for i in tabela_erros_semantico.get_children():
+        tabela_erros_semantico.delete(i)
     
     for i in tabela_simbolos.get_children():
         tabela_simbolos.delete(i)
@@ -464,6 +473,33 @@ for col in tabela_erros_sintatico["columns"]:
     tabela_erros_sintatico.heading(col, text=col.upper())
     tabela_erros_sintatico.column(col, anchor="center", width=150)
 tabela_erros_sintatico.pack(fill="both", expand=True)
+
+# ================= ESTRUTURA DO FRAME SEMÂNTICO =================
+
+label_titulo_semantico = tk.Label(frame_semantico, text="ERROS SEMÂNTICOS", bg=MISMATCH_BG, fg="white", font=("Segoe UI", 14, "bold"), pady=10)
+label_titulo_semantico.pack(fill="x", pady=(10, 0))
+
+frame_erros_semantico = tk.Frame(frame_semantico, bg="white", highlightthickness=1, highlightbackground=BORDER)
+frame_erros_semantico.pack(fill="both", expand=True)
+
+scroll_erros_semantico = ttk.Scrollbar(frame_erros_semantico, orient="vertical")
+scroll_erros_semantico.pack(side="right", fill="y")
+
+tabela_erros_semantico = ttk.Treeview(
+    frame_erros_semantico,
+    columns=("Mensagem", "Linha", "Coluna"),
+    show="headings",
+    yscrollcommand=scroll_erros_semantico.set
+)
+scroll_erros_semantico.config(command=tabela_erros_semantico.yview)
+
+for col in tabela_erros_semantico["columns"]:
+    tabela_erros_semantico.heading(col, text=col.upper())
+    tabela_erros_semantico.column(col, anchor="center", width=100)
+
+# Dando mais espaço para a coluna de Mensagem
+tabela_erros_semantico.column("Mensagem", anchor="w", width=600) 
+tabela_erros_semantico.pack(fill="both", expand=True)
 
 
 # ================= LÓGICA DE ANIMAÇÃO SINTÁTICA =================
