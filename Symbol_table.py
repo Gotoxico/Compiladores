@@ -12,6 +12,7 @@ class Symbol:
     used: bool = False
     lexical_level: int = 0
     scope: Optional[str] = None
+    active: bool = True
 
 
 
@@ -36,6 +37,10 @@ class SymbolTable:
         self.scope_stack.append(scope_name)
 
     def exit_scope(self):
+        for symbol in self.symbols:
+            if symbol.lexical_level == self.current_level:
+                symbol.active = False
+
         self.current_level -= 1
         self.scope_stack.pop()
 
@@ -53,14 +58,13 @@ class SymbolTable:
     
     def lookup_current_scope(self, name):
         for symbol in reversed(self.symbols):
-            if (symbol.name == name and 
-                symbol.lexical_level == self.current_level):
+            if symbol.name == name and symbol.lexical_level == self.current_level and symbol.active and symbol.category != "referência":
                 return symbol
         return None
     
     def lookup(self, name):
         for symbol in reversed(self.symbols):
-            if symbol.name == name:
+            if symbol.name == name and symbol.active and symbol.category != "referência":
                 return symbol
         return None
     
@@ -68,11 +72,12 @@ class SymbolTable:
         decl = self.lookup(name)
 
         if not decl:
-            raise Exception(f"Identificador {name} não declarado")
+            return False
 
         decl.used = True
 
         self.insert(name=name, type=decl.type, category="referência")
+        return True
 
     def mark_used(self, name):
 
@@ -80,6 +85,7 @@ class SymbolTable:
 
         if symbol:
             symbol.used = True
+            self.insert(name=name, type=symbol.type, category="referência")
 
     def print_table(self):
 

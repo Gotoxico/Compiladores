@@ -7,17 +7,14 @@ class Compilador:
         self.tokens = []
         self.pos = 0
         self.errors = []
+        self.semantic_errors = []
 
 
     def compile(self, source_code):
-        self.tokens = list(self.lexer.analise(source_code))
+        #self.tokens = list(self.lexer.analise(source_code)) # Source of wrong lines on error messages
 
-        parser = Parser.Parser(self.tokens, self.sym_table, self.errors)
+        parser = Parser.Parser(self.tokens, self.sym_table, self.errors, self.semantic_errors)
         
         TreeNode = parser.programa()
 
-        return self.sym_table, self.errors, TreeNode
-
-
-    
-    
+        return self.sym_table, self.errors, self.semantic_errors, TreeNode
