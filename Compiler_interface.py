@@ -2,6 +2,7 @@ import tkinter as tk
 from tkinter import ttk
 from tkinter import font as tkfont
 from tkinter import filedialog
+from tkinter import simpledialog
 from tkinter import messagebox
 import Compilador 
 import Parser
@@ -9,7 +10,7 @@ import Parser
 # ================= CONFIGURAÇÃO GLOBAL =================
 
 root = tk.Tk()
-root.title("Compilador")
+root.title("Compilador LALG - MEPA")
 root.geometry("1400x850")
 root.configure(bg="#f4f6fb")
 
@@ -69,7 +70,7 @@ def criar_card(parent, titulo, contador, comando):
         text=titulo,
         bg=CARD_BG,
         fg=TEXT,
-        font=("Segoe UI", 11, "bold") # Corrigido de semibold para bold
+        font=("Segoe UI", 11, "bold")
     )
     titulo_label.pack(side="left")
 
@@ -105,7 +106,7 @@ sidebar.pack_propagate(False)
 
 tk.Label(
     sidebar, 
-    text="COMPILADOR", 
+    text="COMPILADOR LALG", 
     bg=SIDEBAR_BG, 
     fg=PRIMARY, 
     font=("Segoe UI", 16, "bold"),
@@ -121,8 +122,9 @@ frame_lexico = tk.Frame(content, bg="#f4f6fb")
 frame_simbolos = tk.Frame(content, bg="#f4f6fb")
 frame_sintatico = tk.Frame(content, bg="#f4f6fb")
 frame_semantico = tk.Frame(content, bg="#f4f6fb")
+frame_mepa = tk.Frame(content, bg="#f4f6fb") # <-- NOVO: Frame para o código gerado MEPA
 
-frames = [frame_codigo, frame_lexico, frame_simbolos, frame_sintatico, frame_semantico]
+frames = [frame_codigo, frame_lexico, frame_simbolos, frame_sintatico, frame_semantico, frame_mepa]
 
 def mostrar(frame):
     for f in frames: f.pack_forget()
@@ -133,6 +135,7 @@ label_tokens = criar_card(sidebar, "Análise Léxica", "0 tokens", lambda: mostr
 label_simbolos = criar_card(sidebar, "Símbolos", "0 Símbolos", lambda: mostrar(frame_simbolos))
 label_erros = criar_card(sidebar, "Análise Sintática", "0 erros", lambda: mostrar(frame_sintatico))
 label_semantico = criar_card(sidebar, "Análise Semântica", "0 erros", lambda: mostrar(frame_semantico))
+label_mepa = criar_card(sidebar, "Código Gerado", "0 instrs", lambda: mostrar(frame_mepa)) # <-- NOVO: Card da Sidebar
 
 # ================= TOPBAR =================
 
@@ -167,6 +170,39 @@ def criar_botao_topo(texto, primary=False, command=None, root=topbar):
         btn.bind("<Enter>", lambda e: btn.config(bg="#3a5bd9"))
         btn.bind("<Leave>", lambda e: btn.config(bg=PRIMARY))
     return btn
+
+
+def executar_codigo():
+    codigo = text_area.get("1.0", "end-1c")
+    compilador = Compilador.Compilador()
+    symbols, errors, semantic_errors, treeNode, mepa_code = compilador.compile(codigo)
+
+    if errors or semantic_errors:
+        messagebox.showerror("Erro de Compilação", "Não é possível executar um programa com erros sintáticos ou semânticos.")
+        return
+
+    # Callback para caixa de entrada do read()
+    def pedir_entrada():
+        val = simpledialog.askinteger("Entrada MEPA", "Digite um valor inteiro:")
+        return val if val is not None else 0
+
+    saidas = []
+    # Callback para exibir o resultado de cada write()
+    def exibir_saida(texto):
+        saidas.append(texto)
+
+    import Interpreter
+    vm = Interpreter.Interpreter(mepa_code, input_callback=pedir_entrada, output_callback=exibir_saida)
+    vm.run()
+
+    if saidas:
+        messagebox.showinfo("Saída da Execução MEPA", "Saída do Programa:\n" + "\n".join(saidas))
+    else:
+        messagebox.showinfo("Execução MEPA", "Programa executado com sucesso (sem saídas).")
+
+# Criar botão Executar na topbar
+btn_executar = criar_botao_topo("Executar MEPA", primary=True, command=executar_codigo)
+btn_executar.pack(side="right", padx=5)
 
 def compilar():
     mismatchs = []
@@ -208,13 +244,35 @@ def compilar():
         ), tags=("mismatch",))
 
     try:
-        symbols, errors, semantic_errors, treeNode = compilador.compile(codigo)
+        # ATUALIZAÇÃO: Captura o 5º retorno (mepa_code) da função compile()
+        symbols, errors, semantic_errors, treeNode, mepa_code = compilador.compile(codigo)
         
         for i in tabela_simbolos.get_children(): tabela_simbolos.delete(i)
         for i in tabela_erros_sintatico.get_children(): tabela_erros_sintatico.delete(i)
         for i in tree_sintatica.get_children(): tree_sintatica.delete(i)
         for i in tabela_erros_semantico.get_children(): tabela_erros_semantico.delete(i)
         
+        # PREENCHER CÓDIGO MEPA NA INTERFACE
+        mepa_text_area.config(state="normal")
+        mepa_text_area.delete("1.0", "end")
+        mepa_line_numbers.config(state="normal")
+        mepa_line_numbers.delete("1.0", "end")
+        
+        if mepa_code and not errors and not semantic_errors:
+            # Exibe cada instrução do vetor C em uma linha
+            mepa_text_area.insert("1.0", "\n".join(mepa_code))
+            
+            # Gera a numeração do vetor C (0, 1, 2, 3...)
+            indices = "\n".join(str(i) for i in range(len(mepa_code)))
+            mepa_line_numbers.insert("1.0", indices)
+            label_mepa.config(text=f"{len(mepa_code)} instrs")
+        else:
+            mepa_text_area.insert("1.0", "; Erros detectados durante a compilação. Código MEPA não gerado.")
+            label_mepa.config(text="0 instrs")
+            
+        mepa_text_area.config(state="disabled")
+        mepa_line_numbers.config(state="disabled")
+
         animacao_estado["passos"] = []
         animacao_estado["indice"] = 0
         animacao_estado["tokens_texto"] = [t.lexeme for t in tokens if t.type not in ('comentario_bloco', 'comentario_linha', 'SKIP', 'NEWLINE', 'comentario_bloco_incompleto')]
@@ -241,9 +299,7 @@ def compilar():
         label_erros.config(text="1 erro")
         print("Erro sintático:", erro)
 
-    mostrar(frame_lexico)
-    mostrar(frame_lexico)
-
+    mostrar(frame_codigo)
 
 
 def novo():
@@ -253,6 +309,15 @@ def novo():
     label_erros.config(text="0 erros")
     label_simbolos.config(text="0 símbolos")
     label_semantico.config(text="0 erros")
+    label_mepa.config(text="0 instrs")
+    
+    mepa_text_area.config(state="normal")
+    mepa_text_area.delete("1.0", "end")
+    mepa_text_area.config(state="disabled")
+    mepa_line_numbers.config(state="normal")
+    mepa_line_numbers.delete("1.0", "end")
+    mepa_line_numbers.config(state="disabled")
+
     for i in tabela_erros_sintatico.get_children():
         tabela_erros_sintatico.delete(i)
 
@@ -267,7 +332,6 @@ def novo():
     mostrar(frame_codigo)
 
 criar_botao_topo("Novo", command=novo)
-
 
 def import_text():
     arquivo = filedialog.askopenfilename(
@@ -293,40 +357,48 @@ criar_botao_topo("Abrir", command=import_text)
 btn_run = criar_botao_topo("Compilar", primary=True, command=compilar)
 btn_run.pack(side="right")
 
-# ================= EDITOR =================
+# ================= EDITOR DE CÓDIGO FONTE =================
 editor_container = tk.Frame(frame_codigo, bg="white", highlightthickness=1, highlightbackground=BORDER)
 editor_container.pack(fill="both", expand=True)
 
 editor_inner = tk.Frame(editor_container, bg="white")
 editor_inner.pack(fill="both", expand=True)
-# ================= LINHAS E TEXT AREA =================
 
 line_numbers = tk.Text(
-    editor_inner,
-    width=4,
-    padx=5,
-    pady=20, 
-    takefocus=0,
-    border=0,
-    background="#f1f3f9",
-    state="disabled",
-    font=("Consolas", 12),
-    wrap="none" 
+    editor_inner, width=4, padx=5, pady=20, takefocus=0, border=0,
+    background="#f1f3f9", state="disabled", font=("Consolas", 12), wrap="none" 
 )
 line_numbers.pack(side="left", fill="y")
 
 text_area = tk.Text(
-    editor_inner,
-    font=("Consolas", 12),
-    bd=0,
-    padx=10,
-    pady=20,
-    insertbackground=PRIMARY,
-    selectbackground="#dbe4ff",
-    undo=True,
-    wrap="none"
+    editor_inner, font=("Consolas", 12), bd=0, padx=10, pady=20,
+    insertbackground=PRIMARY, selectbackground="#dbe4ff", undo=True, wrap="none"
 )
 text_area.pack(side="right", fill="both", expand=True)
+
+# ================= VISUALIZADOR DE CÓDIGO MEPA (NOVO) =================
+mepa_container = tk.Frame(frame_mepa, bg="white", highlightthickness=1, highlightbackground=BORDER)
+mepa_container.pack(fill="both", expand=True)
+
+mepa_inner = tk.Frame(mepa_container, bg="white")
+mepa_inner.pack(fill="both", expand=True)
+
+# Exibe o índice da instrução (0, 1, 2, 3...)
+mepa_line_numbers = tk.Text(
+    mepa_inner, width=5, padx=5, pady=20, takefocus=0, border=0,
+    background="#eef2ff", foreground=PRIMARY, state="disabled", font=("Consolas", 12, "bold"), wrap="none"
+)
+mepa_line_numbers.pack(side="left", fill="y")
+
+mepa_text_area = tk.Text(
+    mepa_inner, font=("Consolas", 12), bd=0, padx=15, pady=20,
+    state="disabled", wrap="none", bg="white", fg="#2d3436"
+)
+mepa_text_area.pack(side="right", fill="both", expand=True)
+
+mepa_scroll = ttk.Scrollbar(mepa_inner, command=lambda *args: (mepa_text_area.yview(*args), mepa_line_numbers.yview(*args)))
+mepa_scroll.pack(side="right", fill="y")
+mepa_text_area.config(yscrollcommand=mepa_scroll.set)
 
 # ================= LÓGICA DE ATUALIZAÇÃO E SCROLL =================
 
@@ -340,7 +412,6 @@ def atualizar_linhas(event=None):
     line_numbers.insert("1.0", linhas_texto)
 
     line_numbers.config(state="disabled")
-    
     line_numbers.yview_moveto(text_area.yview()[0])
 
 def atualizar_contadores(event=None):
@@ -368,24 +439,21 @@ text_area.config(yscrollcommand=ao_scroll_mudar)
 
 text_area.bind("<KeyRelease>", ao_modificar_texto)
 text_area.bind("<MouseWheel>", lambda e: line_numbers.yview_moveto(text_area.yview()[0]))
-text_area.bind("<Button-4>", lambda e: line_numbers.yview_moveto(text_area.yview()[0])) # Linux/Mac scroll
+text_area.bind("<Button-4>", lambda e: line_numbers.yview_moveto(text_area.yview()[0]))
 text_area.bind("<Button-5>", lambda e: line_numbers.yview_moveto(text_area.yview()[0]))
 
-# Atualiza com um pequeno delay após eventos nativos do sistema (Colar, Desfazer, Refazer)
 text_area.bind("<<Paste>>", lambda e: root.after(10, ao_modificar_texto))
 text_area.bind("<<Undo>>", lambda e: root.after(10, ao_modificar_texto))
 text_area.bind("<<Redo>>", lambda e: root.after(10, ao_modificar_texto))
 
-# Chamada inicial para mostrar "1" quando o app abrir
 atualizar_linhas()
 
-# ================= TABELA =================
+# ================= TABELAS =================
 
 tabela_lexica = ttk.Treeview(
     frame_lexico,
     columns=("Tipo", "Lexema", "Linha", "Coluna Inicial", "Coluna Final"),
     show="headings",
-    # yscrollcommand=scrollbar.set
 )
 for col in tabela_lexica["columns"]:
     tabela_lexica.heading(col, text=col.upper())
@@ -420,7 +488,7 @@ for col in tabela_simbolos["columns"]:
     tabela_simbolos.column(col, width=120, anchor="center")
 tabela_simbolos.pack(fill="both", expand=True)
 
-# ================= ESTRUTURA DO FRAME SINTÁTICO =================
+# ================= FRAME SINTÁTICO =================
 
 frame_animacao = tk.Frame(frame_sintatico, bg="#f4f6fb")
 frame_animacao.pack(fill="x", pady=(0, 10))
@@ -441,8 +509,6 @@ btn_proximo.pack(fill="x", pady=2)
 
 btn_tudo = criar_botao_topo("Mostrar Tudo", root=frame_botoes)
 btn_tudo.pack(fill="x", pady=2)
-
-
 
 frame_arvore = tk.Frame(frame_sintatico, bg="white", highlightthickness=1, highlightbackground=BORDER)
 frame_arvore.pack(fill="both", expand=True, pady=(0, 10))
@@ -474,7 +540,7 @@ for col in tabela_erros_sintatico["columns"]:
     tabela_erros_sintatico.column(col, anchor="center", width=150)
 tabela_erros_sintatico.pack(fill="both", expand=True)
 
-# ================= ESTRUTURA DO FRAME SEMÂNTICO =================
+# ================= FRAME SEMÂNTICO =================
 
 label_titulo_semantico = tk.Label(frame_semantico, text="ERROS SEMÂNTICOS", bg=MISMATCH_BG, fg="white", font=("Segoe UI", 14, "bold"), pady=10)
 label_titulo_semantico.pack(fill="x", pady=(10, 0))
@@ -497,10 +563,8 @@ for col in tabela_erros_semantico["columns"]:
     tabela_erros_semantico.heading(col, text=col.upper())
     tabela_erros_semantico.column(col, anchor="center", width=100)
 
-# Dando mais espaço para a coluna de Mensagem
 tabela_erros_semantico.column("Mensagem", anchor="w", width=600) 
 tabela_erros_semantico.pack(fill="both", expand=True)
-
 
 # ================= LÓGICA DE ANIMAÇÃO SINTÁTICA =================
 
@@ -511,14 +575,12 @@ animacao_estado = {
 }
 
 def atualizar_texto_fila():
-    """Atualiza o widget de texto com os tokens restantes na fila"""
     texto_fila_tokens.config(state="normal")
     texto_fila_tokens.delete("1.0", "end")
     texto_fila_tokens.insert("end", " ".join(animacao_estado["tokens_texto"]))
     texto_fila_tokens.config(state="disabled")
 
 def executar_passo():
-    """Lê a próxima instrução da lista e atualiza a UI"""
     if animacao_estado["indice"] >= len(animacao_estado["passos"]):
         return 
 
@@ -539,7 +601,6 @@ def executar_passo():
     animacao_estado["indice"] += 1
 
 def executar_tudo():
-    """Avança todos os passos restantes até o fim"""
     while animacao_estado["indice"] < len(animacao_estado["passos"]):
         executar_passo()
 
@@ -547,10 +608,9 @@ btn_proximo.bind("<Button-1>", lambda e: executar_passo())
 btn_tudo.bind("<Button-1>", lambda e: executar_tudo())
 
 def mapear_arvore_para_passos(no, parent_id=""):
-    """Transforma a estrutura de dados Tree em uma lista plana de passos"""
     if no is None: return
     
-    node_id = str(id(no)) # ID único para o Tkinter
+    node_id = str(id(no))
     
     tipo_no = getattr(no, 'type', getattr(no, 'tipo', 'Desconhecido'))
     valor_no = getattr(no, 'value', getattr(no, 'valor', None))

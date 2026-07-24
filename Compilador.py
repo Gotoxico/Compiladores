@@ -11,10 +11,13 @@ class Compilador:
 
 
     def compile(self, source_code):
+
+        if not self.tokens:
+            self.tokens = list(self.lexer.analise(source_code)) # Source of wrong lines on error messages
         #self.tokens = list(self.lexer.analise(source_code)) # Source of wrong lines on error messages
 
         parser = Parser.Parser(self.tokens, self.sym_table, self.errors, self.semantic_errors)
         
         TreeNode = parser.programa()
 
-        return self.sym_table, self.errors, self.semantic_errors, TreeNode
+        return self.sym_table, self.errors, self.semantic_errors, TreeNode, parser.code
