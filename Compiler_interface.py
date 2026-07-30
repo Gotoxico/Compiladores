@@ -222,7 +222,7 @@ def compilar():
 
         label_simbolos.config(text=f"{len(symbols.symbols)} símbolos")
         for sym in symbols.symbols:
-            tabela_simbolos.insert("", "end", values=(sym.name, sym.type, sym.category, sym.passed_as, sym.used, sym.lexical_level, sym.scope))
+            tabela_simbolos.insert("", "end", values=(sym.name, sym.type, sym.category, sym.value, sym.passed_as, sym.used, sym.lexical_level, sym.scope))
 
         label_erros.config(text=f"{len(errors)} erros")
         for err in errors:
@@ -412,7 +412,7 @@ tabela_erros.pack(fill="both", expand=True)
 
 tabela_simbolos = ttk.Treeview(
     frame_simbolos,
-    columns=("símbolo", "tipo", "categoria", "passado como", "usado", "nível léxico", "escopo"),
+    columns=("símbolo", "tipo", "categoria", "valor", "passado como", "usado", "nível léxico", "escopo"),
     show="headings"
 )
 for col in tabela_simbolos["columns"]:

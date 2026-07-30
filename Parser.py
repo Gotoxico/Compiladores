@@ -245,7 +245,10 @@ class Parser:
     def secao_parametros_formais(self):
         formal_parameter_section_node = Tree.TreeNode(type="<secao_parametros_formais>")
 
+        passed_as = "valor"
+
         if self.current().type == "variavel":
+            passed_as = "referência"
             formal_parameter_section_node.add_child(self.match_node("variavel", {"dois_pontos", "identificador_tipo", "ponto_virgula", "fecha_parentese"}))
 
         identifiers, variable_list_node = self.lista_identificadores()
@@ -257,6 +260,11 @@ class Parser:
         formal_parameter_section_node.add_child(child)
 
         self.fill_table(identifiers, identificador_tipo, "parâmetro")
+
+        for ident in identifiers:
+            symbol = self.sym_table.lookup_current_scope(ident.lexeme)
+            if symbol:
+                symbol.passed_as = passed_as
 
         types_list = [identificador_tipo.lexeme] * len(identifiers) if identificador_tipo else []
         return formal_parameter_section_node, types_list
@@ -522,6 +530,9 @@ class Parser:
             return factor_node, factor_type
         
         if token.type == "numero_inteiro":
+            if not self.sym_table.lookup_current_scope(token.lexeme):
+                symbol = self.sym_table.insert(name=token.lexeme, type="int", category="inteiro", value=token.lexeme)
+
             factor_node.add_child(self.match_node("numero_inteiro", sync_symbols_fator | {"identificador_constante", "identificador", "abre_colchete", "fecha_colchete", "abre_parentese", "fecha_parentese", "not"}))
             factor_type = "int"
 
