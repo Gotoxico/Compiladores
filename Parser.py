@@ -1,6 +1,8 @@
 import Tree
-from Code_generation import CodeGenerator
 class Parser:
+    """
+    Classe responsável por realizar a análise sintática do código-fonte, construindo a árvore de sintaxe abstrata (AST) e gerando código intermediário.
+    """
     def __init__(self, tokens, sym_table, errors, code_generator, semantic_errors):
         self.tokens = tokens
         self.pos = 0
@@ -72,7 +74,6 @@ class Parser:
             
     def fill_table(self, identifiers, type, category):
         for ident in identifiers:
-            # We still need to change this error handling
             if self.sym_table.lookup_current_scope(ident.lexeme):
                 error_message = f"{category.capitalize()} {ident.lexeme} já existe no escopo atual"
                 self.error(error_message)
@@ -380,14 +381,10 @@ class Parser:
 
             ident_rest_node.add_child(self.match_node("abre_parentese", {"fecha_parentese", "ponto_virgula", "end", "else"}))
 
-            # =========================================================
-            # LÓGICA ESPECIAL DE GERAÇÃO DE CÓDIGO PARA READ E WRITE
-            # =========================================================
+        
             if proc_symbol and proc_symbol.name == "read":
-                # Trata comandos do tipo read(v1, v2, ...)
                 actual_types = []
                 while self.current() and self.current().type != "fecha_parentese":
-                    # O argumento do read precisa ser uma variável/identificador
                     var_token = self.current()
                     if var_token and var_token.type == "identificador":
                         var_sym = self.sym_table.lookup(var_token.lexeme)
@@ -395,41 +392,30 @@ class Parser:
                             self.semantic_error(f"Erro Semântico: Variável '{var_token.lexeme}' não declarada no read.")
                         else:
                             self.sym_table.mark_used(var_token.lexeme)
-                            # 1. Gera instrução para ler da entrada padrão
                             self.generate(label=None, command="LEIT", arg1=None, arg2=None)
-                            # 2. Guarda o valor lido na posição da variável
                             self.generate(label=None, command="ARMZ", arg1=var_sym.end_rel, arg2=None)
                             actual_types.append(var_sym.type)
 
-                        # Consome o nó e o token da variável
                         _, child = self.match_node("identificador", {"virgula", "fecha_parentese"}, flag_return_token=True)
                         ident_rest_node.add_child(child)
 
-                    # Caso haja mais variáveis separadas por vírgula
                     if self.current() and self.current().type == "virgula":
                         ident_rest_node.add_child(self.match_node("virgula", {"identificador", "fecha_parentese"}))
 
             elif proc_symbol and proc_symbol.name == "write":
-                # Trata comandos do tipo write(e1, e2, ...)
                 actual_types = []
                 while self.current() and self.current().type != "fecha_parentese":
-                    # 1. Avalia a expressão (deixa o valor resultante no topo da pilha)
                     expr_node, expr_type = self.expressao()
                     ident_rest_node.add_child(expr_node)
                     actual_types.append(expr_type)
                     
-                    # 2. Desempilha e imprime o valor na saída
                     self.generate(label=None, command="IMPR", arg1=None, arg2=None)
 
-                    # Caso haja mais expressões separadas por vírgula
                     if self.current() and self.current().type == "virgula":
                         ident_rest_node.add_child(self.match_node("virgula", {"operador_soma", "numero_inteiro", "identificador", "abre_parentese"}))
                 
-                # Descomente a linha abaixo caso queira dar quebra de linha (writeln):
-                # self.generate(label=None, command="IMPE", arg1=None, arg2=None)
 
             else:
-                # Procedimentos normais criados pelo usuário
                 actual_types = []
                 if self.current() and self.current().type != "fecha_parentese":
                     list_node, actual_types = self.lista_expressoes()
@@ -569,20 +555,21 @@ class Parser:
 
     def expressao_simples(self):
         sync_symbols_expressao_simples = {"operador_multiplicacao", "operador_divisao", "and", "numero_inteiro", "identificador_constante", "identificador", "abre_parentese", "fecha_parentese", "not", "operador_soma", "operador_subtracao", "or", "relacao", "ponto_virgula", "end", "else", "then", "do", "fecha_parentese", "fecha_colchete", "virgula"}
-        # Lida com o [+|-] opcional no início (Regra 18) 
         simple_expression_node = Tree.TreeNode(type="<expressao_simples>")
         optional_sign = None
 
         if self.current() and self.current().type in ("operador_soma", "operador_subtracao"):
             optional_sign = self.current()
             simple_expression_node.add_child(self.match_node(self.current().type, sync_symbols_expressao_simples))
-            # self.advance()
 
         termo_left_node, type_actual = self.termo()
         simple_expression_node.add_child(termo_left_node)
 
-        if optional_sign and type_actual != "int":
-            self.semantic_error("Erro Semântico: Sinal unário exige operando do tipo 'int'.")
+        if optional_sign:
+            if type_actual != "int":
+                self.semantic_error("Erro Semântico: Sinal unário exige operando do tipo 'int'.")
+            elif optional_sign.type == "operador_subtracao":
+                self.generate(label=None, command="INVR", arg1=None, arg2=None)
 
         while self.current() and self.current().type in ("operador_soma", "operador_subtracao", "or"):
             op_token = self.current()

@@ -1,21 +1,17 @@
 import tkinter as tk
 from tkinter import ttk
-from tkinter import font as tkfont
 from tkinter import filedialog
 from tkinter import messagebox
 import Compilador 
-from tkinter import simpledialog
 import Interpreter
-import Parser
 
 # ================= CONFIGURAÇÃO GLOBAL =================
 
 root = tk.Tk()
-root.title("Compilador")
+root.title("Compilador LALG")
 root.geometry("1400x850")
 root.configure(bg="#f4f6fb")
 
-# Estilo para a Tabela (Treeview)
 style = ttk.Style()
 style.theme_use('clam')
 style.configure("Treeview", 
@@ -71,7 +67,7 @@ def criar_card(parent, titulo, contador, comando):
         text=titulo,
         bg=CARD_BG,
         fg=TEXT,
-        font=("Segoe UI", 11, "bold") # Corrigido de semibold para bold
+        font=("Segoe UI", 11, "bold")
     )
     titulo_label.pack(side="left")
 
@@ -138,6 +134,9 @@ label_erros = criar_card(sidebar, "Análise Sintática", "0 erros", lambda: most
 label_semantico = criar_card(sidebar, "Análise Semântica", "0 erros", lambda: mostrar(frame_semantico))
 label_geracao_codigo = criar_card(sidebar, "Geração de Código", "0 instruções", lambda: mostrar(frame_geracao_codigo))
 
+# Variável global com instrucoes
+instrucoes_mepa_globais = []
+
 # ================= TOPBAR =================
 
 topbar = tk.Frame(content, bg="#f4f6fb")
@@ -172,49 +171,140 @@ def criar_botao_topo(texto, primary=False, command=None, root=topbar):
         btn.bind("<Leave>", lambda e: btn.config(bg=PRIMARY))
     return btn
 
+# ================= JANELA FLUTUANTE MODERNA DO INTERPRETADOR =================
+
+def executar_interpretador_janela_flutuante():
+    if not instrucoes_mepa_globais:
+        messagebox.showwarning("Aviso", "Nenhum código MEPA gerado para executar.")
+        return
+
+    if instrucoes_mepa_globais and instrucoes_mepa_globais[0].command.startswith("Code not generated"):
+        messagebox.showerror("Aviso", instrucoes_mepa_globais[0].command)
+        return
+
+    # Janela Flutuante Estilo Terminal Moderno
+    janela_mepa = tk.Toplevel(root)
+    janela_mepa.title("Terminal MEPA — Máquina Virtual")
+    janela_mepa.geometry("650x550")
+    janela_mepa.configure(bg="#121212")
+
+    # Header do Terminal
+    header = tk.Frame(janela_mepa, bg="#1f1f1f", pady=8, padx=15)
+    header.pack(fill="x")
+    tk.Label(header, text="● ● ●", fg="#ff5f56", bg="#1f1f1f", font=("Consolas", 12, "bold")).pack(side="left")
+    tk.Label(header, text="MEPA Virtual Machine", fg="#a0a0a0", bg="#1f1f1f", font=("Consolas", 10, "bold")).pack(side="right")
+
+    # Console de Saída
+    console_text = tk.Text(
+        janela_mepa, 
+        bg="#121212", 
+        fg="#00ff66", 
+        insertbackground="#00ff66",
+        font=("Consolas", 11),
+        bd=0, 
+        padx=15, 
+        pady=15
+    )
+    console_text.pack(fill="both", expand=True)
+
+    # Painel de Entrada Nativizado (Sem Popup)
+    frame_input = tk.Frame(janela_mepa, bg="#1f1f1f", padx=10, pady=8)
+    frame_input.pack(fill="x")
+
+    lbl_prompt = tk.Label(frame_input, text="Entrada [LEIT]:", bg="#1f1f1f", fg="#38bdf8", font=("Consolas", 10, "bold"))
+    lbl_prompt.pack(side="left", padx=(0, 5))
+
+    entry_val = tk.Entry(frame_input, bg="#2d2d2d", fg="#ffffff", insertbackground="white", font=("Consolas", 11), bd=0, relief="flat")
+    entry_val.pack(side="left", fill="x", expand=True, padx=5)
+    entry_val.config(state="disabled")
+
+    btn_enviar = tk.Button(frame_input, text="Enviar", bg=PRIMARY, fg="white", font=("Consolas", 9, "bold"), bd=0, padx=15, cursor="hand2")
+    btn_enviar.pack(side="right")
+    btn_enviar.config(state="disabled")
+
+    # Lógica de Sincronização de Entrada
+    input_wait_var = tk.IntVar(value=0)
+
+    def solicitar_entrada():
+        console_text.insert(tk.END, "\n[Aguardando entrada de número inteiro...]\n", "prompt")
+        console_text.tag_config("prompt", foreground="#eab308")
+        console_text.see(tk.END)
+
+        entry_val.config(state="normal")
+        btn_enviar.config(state="normal")
+        entry_val.focus_set()
+
+        janela_mepa.wait_variable(input_wait_var)
+
+        try:
+            val = int(entry_val.get())
+        except ValueError:
+            val = 0
+            
+        console_text.insert(tk.END, f"> LIDO: {val}\n", "lido")
+        console_text.tag_config("lido", foreground="#38bdf8")
+
+        entry_val.delete(0, tk.END)
+        entry_val.config(state="disabled")
+        btn_enviar.config(state="disabled")
+        return val
+
+    def enviar_click(event=None):
+        input_wait_var.set(1)
+
+    btn_enviar.config(command=enviar_click)
+    entry_val.bind("<Return>", enviar_click)
+
+    def saida_mepa(texto):
+        console_text.insert(tk.END, f"{texto}\n", "saida")
+        console_text.tag_config("saida", foreground="#00ff66", font=("Consolas", 11, "bold"))
+        console_text.see(tk.END)
+        janela_mepa.update()
+
+    def rodar():
+        console_text.insert(tk.END, "Iniciando execução da MEPA...\n--------------------------------\n")
+        try:
+            interpreter = Interpreter.Interpreter(
+                instructions=instrucoes_mepa_globais,
+                input_callback=solicitar_entrada,
+                output_callback=saida_mepa
+            )
+            interpreter.run()
+        except Exception as e:
+            console_text.insert(tk.END, f"\n[ERRO DE EXECUÇÃO]: {e}\n", "erro")
+            console_text.tag_config("erro", foreground="#ef4444")
+
+    janela_mepa.after(100, rodar)
+
+btn_exec_mepa = criar_botao_topo("Executar MEPA", primary=False, command=executar_interpretador_janela_flutuante)
+
 def compilar():
+    global instrucoes_mepa_globais
     mismatchs = []
 
     codigo = text_area.get("1.0", "end-1c")
 
     compilador = Compilador.Compilador()
-
     compilador.tokens = list(compilador.lexer.analise(codigo))
-
     tokens = compilador.tokens
 
     label_tokens.config(text=f"{len(tokens)} tokens")
 
-    for i in tabela_lexica.get_children():
-        tabela_lexica.delete(i)
-    
-    for i in tabela_erros.get_children():
-        tabela_erros.delete(i)
+    for i in tabela_lexica.get_children(): tabela_lexica.delete(i)
+    for i in tabela_erros.get_children(): tabela_erros.delete(i)
     
     for tok in tokens:
         if tok.type not in {"MISMATCH", "MISMATCH_numero_inteiro", "MISMATCH_identificador", "comentario_bloco_incompleto"}:
-            tabela_lexica.insert("", "end", values=(
-                tok.type,
-                tok.lexeme,
-                tok.line,
-                tok.col_start,
-                tok.col_end
-            ))
+            tabela_lexica.insert("", "end", values=(tok.type, tok.lexeme, tok.line, tok.col_start, tok.col_end))
         else:
             mismatchs.append(tok)
     
     for erro in mismatchs:
-        tabela_erros.insert("", "end", values=(
-            erro.lexeme,
-            erro.line,
-            erro.col_start,
-            erro.col_end
-        ), tags=("mismatch",))
+        tabela_erros.insert("", "end", values=(erro.lexeme, erro.line, erro.col_start, erro.col_end), tags=("mismatch",))
 
     try:
         symbols, errors, semantic_errors, treeNode, code_generator = compilador.compile(codigo)
 
-        global instrucoes_mepa_globais
         instrucoes_mepa_globais = code_generator.instructions
         
         for i in tabela_simbolos.get_children(): tabela_simbolos.delete(i)
@@ -230,7 +320,7 @@ def compilar():
 
         label_simbolos.config(text=f"{len(symbols.symbols)} símbolos")
         for sym in symbols.symbols:
-            tabela_simbolos.insert("", "end", values=(sym.name, sym.type, sym.category, sym.value, sym.passed_as, sym.used, sym.lexical_level, sym.scope, sym.end_rel))
+            tabela_simbolos.insert("", "end", values=(sym.name, sym.type, sym.category, sym.value, sym.passed_as, sym.used, sym.lexical_level, sym.scope, getattr(sym, 'end_rel', '-')))
 
         label_erros.config(text=f"{len(errors)} erros")
         for err in errors:
@@ -258,32 +348,27 @@ def compilar():
         print("Erro sintático:", erro)
 
     mostrar(frame_lexico)
-    mostrar(frame_lexico)
-
-
 
 def novo():
+    global instrucoes_mepa_globais
+    instrucoes_mepa_globais = []
     text_area.delete("1.0", "end")
     label_linhas.config(text="0 linhas")
     label_tokens.config(text="0 tokens")
     label_erros.config(text="0 erros")
     label_simbolos.config(text="0 símbolos")
     label_semantico.config(text="0 erros")
-    for i in tabela_erros_sintatico.get_children():
-        tabela_erros_sintatico.delete(i)
+    label_geracao_codigo.config(text="0 instruções")
 
-    for i in tabela_erros_semantico.get_children():
-        tabela_erros_semantico.delete(i)
-    
-    for i in tabela_simbolos.get_children():
-        tabela_simbolos.delete(i)
+    for i in tabela_erros_sintatico.get_children(): tabela_erros_sintatico.delete(i)
+    for i in tabela_erros_semantico.get_children(): tabela_erros_semantico.delete(i)
+    for i in tabela_simbolos.get_children(): tabela_simbolos.delete(i)
+    for i in tabela_lexica.get_children(): tabela_lexica.delete(i)
+    for i in tabela_geracao_codigo.get_children(): tabela_geracao_codigo.delete(i)
 
-    for i in tabela_lexica.get_children():
-        tabela_lexica.delete(i)
     mostrar(frame_codigo)
 
 criar_botao_topo("Novo", command=novo)
-
 
 def import_text():
     arquivo = filedialog.askopenfilename(
@@ -315,7 +400,6 @@ editor_container.pack(fill="both", expand=True)
 
 editor_inner = tk.Frame(editor_container, bg="white")
 editor_inner.pack(fill="both", expand=True)
-# ================= LINHAS E TEXT AREA =================
 
 line_numbers = tk.Text(
     editor_inner,
@@ -344,19 +428,13 @@ text_area = tk.Text(
 )
 text_area.pack(side="right", fill="both", expand=True)
 
-# ================= LÓGICA DE ATUALIZAÇÃO E SCROLL =================
-
 def atualizar_linhas(event=None):
     line_numbers.config(state="normal")
     line_numbers.delete("1.0", "end")
-
     total_linhas = int(text_area.index('end-1c').split('.')[0])
-
     linhas_texto = "\n".join(str(i) for i in range(1, total_linhas + 1))
     line_numbers.insert("1.0", linhas_texto)
-
     line_numbers.config(state="disabled")
-    
     line_numbers.yview_moveto(text_area.yview()[0])
 
 def atualizar_contadores(event=None):
@@ -380,28 +458,23 @@ scrollbar.pack(side="right", fill="y")
 
 text_area.config(yscrollcommand=ao_scroll_mudar)
 
-# ================= BINDINGS (EVENTOS) =================
-
 text_area.bind("<KeyRelease>", ao_modificar_texto)
 text_area.bind("<MouseWheel>", lambda e: line_numbers.yview_moveto(text_area.yview()[0]))
-text_area.bind("<Button-4>", lambda e: line_numbers.yview_moveto(text_area.yview()[0])) # Linux/Mac scroll
+text_area.bind("<Button-4>", lambda e: line_numbers.yview_moveto(text_area.yview()[0]))
 text_area.bind("<Button-5>", lambda e: line_numbers.yview_moveto(text_area.yview()[0]))
 
-# Atualiza com um pequeno delay após eventos nativos do sistema (Colar, Desfazer, Refazer)
 text_area.bind("<<Paste>>", lambda e: root.after(10, ao_modificar_texto))
 text_area.bind("<<Undo>>", lambda e: root.after(10, ao_modificar_texto))
 text_area.bind("<<Redo>>", lambda e: root.after(10, ao_modificar_texto))
 
-# Chamada inicial para mostrar "1" quando o app abrir
 atualizar_linhas()
 
-# ================= TABELA =================
+# ================= TABELAS =================
 
 tabela_lexica = ttk.Treeview(
     frame_lexico,
     columns=("Tipo", "Lexema", "Linha", "Coluna Inicial", "Coluna Final"),
-    show="headings",
-    # yscrollcommand=scrollbar.set
+    show="headings"
 )
 for col in tabela_lexica["columns"]:
     tabela_lexica.heading(col, text=col.upper())
@@ -433,7 +506,7 @@ tabela_simbolos = ttk.Treeview(
 )
 for col in tabela_simbolos["columns"]:
     tabela_simbolos.heading(col, text=col.upper())
-    tabela_simbolos.column(col, width=120, anchor="center")
+    tabela_simbolos.column(col, width=110, anchor="center")
 tabela_simbolos.pack(fill="both", expand=True)
 
 # ================= ESTRUTURA DO FRAME SINTÁTICO =================
@@ -457,8 +530,6 @@ btn_proximo.pack(fill="x", pady=2)
 
 btn_tudo = criar_botao_topo("Mostrar Tudo", root=frame_botoes)
 btn_tudo.pack(fill="x", pady=2)
-
-
 
 frame_arvore = tk.Frame(frame_sintatico, bg="white", highlightthickness=1, highlightbackground=BORDER)
 frame_arvore.pack(fill="both", expand=True, pady=(0, 10))
@@ -513,10 +584,8 @@ for col in tabela_erros_semantico["columns"]:
     tabela_erros_semantico.heading(col, text=col.upper())
     tabela_erros_semantico.column(col, anchor="center", width=100)
 
-# Dando mais espaço para a coluna de Mensagem
 tabela_erros_semantico.column("Mensagem", anchor="w", width=600) 
 tabela_erros_semantico.pack(fill="both", expand=True)
-
 
 # ================= LÓGICA DE ANIMAÇÃO SINTÁTICA =================
 
@@ -527,19 +596,16 @@ animacao_estado = {
 }
 
 def atualizar_texto_fila():
-    """Atualiza o widget de texto com os tokens restantes na fila"""
     texto_fila_tokens.config(state="normal")
     texto_fila_tokens.delete("1.0", "end")
     texto_fila_tokens.insert("end", " ".join(animacao_estado["tokens_texto"]))
     texto_fila_tokens.config(state="disabled")
 
 def executar_passo():
-    """Lê a próxima instrução da lista e atualiza a UI"""
     if animacao_estado["indice"] >= len(animacao_estado["passos"]):
         return 
 
     acao, parent_id, node_id, tipo, valor = animacao_estado["passos"][animacao_estado["indice"]]
-    
     texto_no = valor if valor else tipo
     
     tag = ("erro",) if "ERROR" in tipo or "ERRO" in tipo else ()
@@ -555,7 +621,6 @@ def executar_passo():
     animacao_estado["indice"] += 1
 
 def executar_tudo():
-    """Avança todos os passos restantes até o fim"""
     while animacao_estado["indice"] < len(animacao_estado["passos"]):
         executar_passo()
 
@@ -563,18 +628,12 @@ btn_proximo.bind("<Button-1>", lambda e: executar_passo())
 btn_tudo.bind("<Button-1>", lambda e: executar_tudo())
 
 def mapear_arvore_para_passos(no, parent_id=""):
-    """Transforma a estrutura de dados Tree em uma lista plana de passos"""
     if no is None: return
-    
-    node_id = str(id(no)) # ID único para o Tkinter
-    
+    node_id = str(id(no))
     tipo_no = getattr(no, 'type', getattr(no, 'tipo', 'Desconhecido'))
     valor_no = getattr(no, 'value', getattr(no, 'valor', None))
-    
     animacao_estado["passos"].append(("ADD", parent_id, node_id, tipo_no, valor_no))
-    
     filhos = getattr(no, 'children', getattr(no, 'filhos', []))
-    
     for filho in filhos:
         mapear_arvore_para_passos(filho, node_id)
 
@@ -600,82 +659,12 @@ scrollbar_geracao.config(command=tabela_geracao_codigo.yview)
 for col in tabela_geracao_codigo["columns"]:
     tabela_geracao_codigo.heading(col, text=col.upper())
 
-tabela_geracao_codigo.column("Rótulo", anchor="center", width=50)
-tabela_geracao_codigo.column("Comando", anchor="center", width=350)
-tabela_geracao_codigo.column("Parâmetro 1", anchor="center", width=50)
-tabela_geracao_codigo.column("Parâmetro 2", anchor="center", width=50)
-
+tabela_geracao_codigo.column("Rótulo", anchor="center", width=100)
+tabela_geracao_codigo.column("Comando", anchor="center", width=300)
+tabela_geracao_codigo.column("Parâmetro 1", anchor="center", width=150)
+tabela_geracao_codigo.column("Parâmetro 2", anchor="center", width=150)
 
 tabela_geracao_codigo.pack(fill="both", expand=True)
-
-
-
-# Variável para armazenar as instruções compiladas
-instrucoes_mepa_globais = []
-
-
-def executar_interpretador_janela_flutuante():
-    if not instrucoes_mepa_globais:
-        messagebox.showwarning("Aviso", "Nenhum código MEPA gerado para executar.")
-        return
-
-    # Cancela se houver mensagem de bloqueio (ex: presença de procedimento ou erros)
-    if instrucoes_mepa_globais and instrucoes_mepa_globais[0].command.startswith("Code not generated"):
-        messagebox.showerror("Aviso", instrucoes_mepa_globais[0].command)
-        return
-
-    # Criação da Janela Flutuante (Toplevel)
-    janela_mepa = tk.Toplevel(root)
-    janela_mepa.title("Máquina Virtual MEPA - Execução")
-    janela_mepa.geometry("600x500")
-    janela_mepa.configure(bg="#1e1e1e")
-
-    label_titulo_mepa = tk.Label(
-        janela_mepa, 
-        text="MÁQUINA VIRTUAL MEPA - INTERPRETADOR", 
-        bg="#2d2d2d", 
-        fg="#00ff00", 
-        font=("Consolas", 11, "bold"),
-        pady=10
-    )
-    label_titulo_mepa.pack(fill="x")
-
-    console_text = tk.Text(
-        janela_mepa, 
-        bg="#121212", 
-        fg="#00ff00", 
-        font=("Consolas", 11),
-        bd=0, 
-        padx=15, 
-        pady=15
-    )
-    console_text.pack(fill="both", expand=True)
-
-    def entrada_mepa():
-        val = simpledialog.askinteger("Entrada MEPA (LEIT)", "Digite um número inteiro:", parent=janela_mepa)
-        return val if val is not None else 0
-
-    def saida_mepa(texto):
-        console_text.insert(tk.END, str(texto) + "\n")
-        console_text.see(tk.END)
-        janela_mepa.update() # Garante a atualização imediata da janela sem travar
-
-    def rodar():
-        try:
-            interpreter = Interpreter.Interpreter(
-                instructions=instrucoes_mepa_globais,
-                input_callback=entrada_mepa,
-                output_callback=saida_mepa
-            )
-            interpreter.run()
-        except Exception as e:
-            console_text.insert(tk.END, f"\nErro de Execução MEPA: {e}\n")
-
-    # Inicia a execução imediatamente após a abertura da janela
-    janela_mepa.after(100, rodar)
-
-# Botão no topo para Executar MEPA
-btn_exec_mepa = criar_botao_topo("Executar MEPA", primary=False, command=executar_interpretador_janela_flutuante)
 
 mostrar(frame_codigo)
 root.mainloop()

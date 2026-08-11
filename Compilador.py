@@ -2,6 +2,9 @@ import Lexer, Symbol_table, Parser
 from Code_generation import CodeGenerator
 
 class Compilador:
+    """
+    Classe principal do compilador, responsável por coordenar as etapas de análise léxica, análise sintática, geração de código e gerenciamento da tabela de símbolos.
+    """
     def __init__(self):
         self.lexer = Lexer.lexer()
         self.sym_table = Symbol_table.SymbolTable()
@@ -12,7 +15,6 @@ class Compilador:
 
 
     def compile(self, source_code):
-        #self.tokens = list(self.lexer.analise(source_code)) # Source of wrong lines on error messages
         code_generator = CodeGenerator()
         parser = Parser.Parser(self.tokens, self.sym_table, self.errors, code_generator, self.semantic_errors)
         
@@ -30,5 +32,5 @@ class Compilador:
 
         for instruction in code_generator.instructions:
             print(f"{instruction.label}: {instruction.command} {instruction.arg1} {instruction.arg2}")
-            
+
         return self.sym_table, self.errors, self.semantic_errors, TreeNode, code_generator

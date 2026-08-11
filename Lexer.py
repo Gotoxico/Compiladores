@@ -4,6 +4,9 @@ from typing import Optional
 
 @dataclass
 class Token:
+    """
+    Classe que representa um token gerado pelo lexer.
+    """
     type: str
     lexeme: Optional[str] = None
     line: Optional[int] = None

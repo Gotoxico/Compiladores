@@ -1,4 +1,7 @@
 class Interpreter:
+    """
+    Classe responsável por interpretar e executar as instruções geradas pelo compilador.
+    """
     def __init__(self, instructions, input_callback=None, output_callback=None):
         self.C = instructions
         self.D = []
@@ -27,7 +30,7 @@ class Interpreter:
         self.i = 0
 
         # Prevenção contra travamento por loop infinito
-        max_instructions = 100000 
+        max_instructions = 10000
         executed_count = 0
 
         while self.i < len(self.C):
@@ -44,7 +47,7 @@ class Interpreter:
 
             elif command == "PARA":
                 self.output_callback("\n[Execução finalizada com sucesso]")
-                break  # CRÍTICO: Encerra o loop do interpretador
+                break  
 
             elif command == "NADA":
                 self.i += 1
@@ -70,7 +73,6 @@ class Interpreter:
             elif command == "ARMZ":
                 end_rel = int(inst.arg1)
                 val = self.D.pop() if self.D else 0
-                # Garante que o vetor D tenha tamanho suficiente para a variável
                 while len(self.D) <= end_rel:
                     self.D.append(0)
                 self.D[end_rel] = val
@@ -170,11 +172,10 @@ class Interpreter:
             elif command == "DSVF":
                 target_label = str(inst.arg1)
                 condition = self.D.pop() if self.D else 0
-                # Desvia se a condição for Falsa (0)[cite: 8]
                 if condition == 0 and target_label in self.labels_map:
                     self.i = self.labels_map[target_label]
                 else:
-                    self.i += 1 # CRÍTICO: Avança para a próxima instrução se for Verdadeiro[cite: 8]
+                    self.i += 1
 
             elif command == "LEIT":
                 input_value = self.input_callback()

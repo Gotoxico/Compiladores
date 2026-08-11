@@ -3,6 +3,9 @@ from typing import Optional
 
 @dataclass
 class Symbol:
+    """
+        Classe que representa um símbolo na tabela de símbolos do compilador.
+"""
     id: int
     name: Optional[str] = None
     type: Optional[str] = None
@@ -18,6 +21,10 @@ class Symbol:
 
 
 class SymbolTable:
+    """
+    Classe responsável por gerenciar a tabela de símbolos do compilador.
+    Ela mantém informações sobre variáveis, procedimentos, constantes e referências,
+    """
     def __init__(self):
         self.symbols = []
         self.current_level = 0
@@ -52,10 +59,9 @@ class SymbolTable:
     def insert(self, name=None, type=None, category=None, value=None, passed_as=None, end_rel=None):
 
         if category == "variável":
-            # pesquisar se já existe uma variável com o mesmo nome no escopo atual
             for symbol in self.symbols:
                 if symbol.name == name and symbol.lexical_level == self.current_level and symbol.active:
-                    return None  # variável já existe no escopo atual
+                    return None  
             end_rel = self.end_counter
             self.end_counter += 1
         else:
