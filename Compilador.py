@@ -22,12 +22,12 @@ class Compilador:
 
         if code_generator.has_procedure:
             code_generator.instructions.clear()
-            code_generator.generate(None, "Code not generated because procedures are present in the source program.")
+            code_generator.generate(None, "Código não gerado devido a presença de procedimentos no programa LALG.")
             return self.sym_table, self.errors, self.semantic_errors, TreeNode, code_generator
 
         if self.errors or self.semantic_errors:
             code_generator.instructions.clear()
-            code_generator.generate(None, "Code not generated due to errors in the source program.")
+            code_generator.generate(None, "Código não gerado devido a erros léxicos, sintáticos ou semânticos.")
             return self.sym_table, self.errors, self.semantic_errors, TreeNode, code_generator
 
         for instruction in code_generator.instructions:

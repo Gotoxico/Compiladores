@@ -178,7 +178,7 @@ def executar_interpretador_janela_flutuante():
         messagebox.showwarning("Aviso", "Nenhum código MEPA gerado para executar.")
         return
 
-    if instrucoes_mepa_globais and instrucoes_mepa_globais[0].command.startswith("Code not generated"):
+    if instrucoes_mepa_globais and instrucoes_mepa_globais[0].command.startswith("Código não gerado"):
         messagebox.showerror("Aviso", instrucoes_mepa_globais[0].command)
         return
 
