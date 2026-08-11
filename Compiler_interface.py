@@ -4,6 +4,8 @@ from tkinter import font as tkfont
 from tkinter import filedialog
 from tkinter import messagebox
 import Compilador 
+from tkinter import simpledialog
+import Interpreter
 import Parser
 
 # ================= CONFIGURAÇÃO GLOBAL =================
@@ -121,8 +123,9 @@ frame_lexico = tk.Frame(content, bg="#f4f6fb")
 frame_simbolos = tk.Frame(content, bg="#f4f6fb")
 frame_sintatico = tk.Frame(content, bg="#f4f6fb")
 frame_semantico = tk.Frame(content, bg="#f4f6fb")
+frame_geracao_codigo = tk.Frame(content, bg="#f4f6fb")
 
-frames = [frame_codigo, frame_lexico, frame_simbolos, frame_sintatico, frame_semantico]
+frames = [frame_codigo, frame_lexico, frame_simbolos, frame_sintatico, frame_semantico, frame_geracao_codigo]
 
 def mostrar(frame):
     for f in frames: f.pack_forget()
@@ -133,6 +136,7 @@ label_tokens = criar_card(sidebar, "Análise Léxica", "0 tokens", lambda: mostr
 label_simbolos = criar_card(sidebar, "Símbolos", "0 Símbolos", lambda: mostrar(frame_simbolos))
 label_erros = criar_card(sidebar, "Análise Sintática", "0 erros", lambda: mostrar(frame_sintatico))
 label_semantico = criar_card(sidebar, "Análise Semântica", "0 erros", lambda: mostrar(frame_semantico))
+label_geracao_codigo = criar_card(sidebar, "Geração de Código", "0 instruções", lambda: mostrar(frame_geracao_codigo))
 
 # ================= TOPBAR =================
 
@@ -208,12 +212,16 @@ def compilar():
         ), tags=("mismatch",))
 
     try:
-        symbols, errors, semantic_errors, treeNode = compilador.compile(codigo)
+        symbols, errors, semantic_errors, treeNode, code_generator = compilador.compile(codigo)
+
+        global instrucoes_mepa_globais
+        instrucoes_mepa_globais = code_generator.instructions
         
         for i in tabela_simbolos.get_children(): tabela_simbolos.delete(i)
         for i in tabela_erros_sintatico.get_children(): tabela_erros_sintatico.delete(i)
         for i in tree_sintatica.get_children(): tree_sintatica.delete(i)
         for i in tabela_erros_semantico.get_children(): tabela_erros_semantico.delete(i)
+        for i in tabela_geracao_codigo.get_children(): tabela_geracao_codigo.delete(i)
         
         animacao_estado["passos"] = []
         animacao_estado["indice"] = 0
@@ -222,7 +230,7 @@ def compilar():
 
         label_simbolos.config(text=f"{len(symbols.symbols)} símbolos")
         for sym in symbols.symbols:
-            tabela_simbolos.insert("", "end", values=(sym.name, sym.type, sym.category, sym.value, sym.passed_as, sym.used, sym.lexical_level, sym.scope))
+            tabela_simbolos.insert("", "end", values=(sym.name, sym.type, sym.category, sym.value, sym.passed_as, sym.used, sym.lexical_level, sym.scope, sym.end_rel))
 
         label_erros.config(text=f"{len(errors)} erros")
         for err in errors:
@@ -236,6 +244,14 @@ def compilar():
         
         if animacao_estado["passos"]:
             executar_passo()
+
+        instructions = code_generator.instructions
+        label_geracao_codigo.config(text=f"{len(instructions)} inst.")
+        for inst in instructions:
+            lbl = inst.label if inst.label else ""
+            a1 = inst.arg1 if inst.arg1 is not None else ""
+            a2 = inst.arg2 if inst.arg2 is not None else ""
+            tabela_geracao_codigo.insert("", "end", values=(lbl, inst.command, a1, a2))
 
     except SyntaxError as erro:
         label_erros.config(text="1 erro")
@@ -412,7 +428,7 @@ tabela_erros.pack(fill="both", expand=True)
 
 tabela_simbolos = ttk.Treeview(
     frame_simbolos,
-    columns=("símbolo", "tipo", "categoria", "valor", "passado como", "usado", "nível léxico", "escopo"),
+    columns=("símbolo", "tipo", "categoria", "valor", "passado como", "usado", "nível léxico", "escopo", "end_rel"),
     show="headings"
 )
 for col in tabela_simbolos["columns"]:
@@ -561,6 +577,105 @@ def mapear_arvore_para_passos(no, parent_id=""):
     
     for filho in filhos:
         mapear_arvore_para_passos(filho, node_id)
+
+# ================= FRAME GERAÇÃO DE CÓDIGO (MEPA) =================
+
+label_titulo_geracao = tk.Label(frame_geracao_codigo, text="CÓDIGO INTERMEDIÁRIO (MEPA)", bg=PRIMARY, fg="white", font=("Segoe UI", 14, "bold"), pady=10)
+label_titulo_geracao.pack(fill="x")
+
+frame_tabela_geracao = tk.Frame(frame_geracao_codigo, bg="white", highlightthickness=1, highlightbackground=BORDER)
+frame_tabela_geracao.pack(fill="both", expand=True)
+
+scrollbar_geracao = ttk.Scrollbar(frame_tabela_geracao, orient="vertical")
+scrollbar_geracao.pack(side="right", fill="y")
+
+tabela_geracao_codigo = ttk.Treeview(
+    frame_tabela_geracao,
+    columns=("Rótulo", "Comando", "Parâmetro 1", "Parâmetro 2"),
+    show="headings",
+    yscrollcommand=scrollbar_geracao.set
+)
+scrollbar_geracao.config(command=tabela_geracao_codigo.yview)
+
+for col in tabela_geracao_codigo["columns"]:
+    tabela_geracao_codigo.heading(col, text=col.upper())
+
+tabela_geracao_codigo.column("Rótulo", anchor="center", width=50)
+tabela_geracao_codigo.column("Comando", anchor="center", width=350)
+tabela_geracao_codigo.column("Parâmetro 1", anchor="center", width=50)
+tabela_geracao_codigo.column("Parâmetro 2", anchor="center", width=50)
+
+
+tabela_geracao_codigo.pack(fill="both", expand=True)
+
+
+
+# Variável para armazenar as instruções compiladas
+instrucoes_mepa_globais = []
+
+
+def executar_interpretador_janela_flutuante():
+    if not instrucoes_mepa_globais:
+        messagebox.showwarning("Aviso", "Nenhum código MEPA gerado para executar.")
+        return
+
+    # Cancela se houver mensagem de bloqueio (ex: presença de procedimento ou erros)
+    if instrucoes_mepa_globais and instrucoes_mepa_globais[0].command.startswith("Code not generated"):
+        messagebox.showerror("Aviso", instrucoes_mepa_globais[0].command)
+        return
+
+    # Criação da Janela Flutuante (Toplevel)
+    janela_mepa = tk.Toplevel(root)
+    janela_mepa.title("Máquina Virtual MEPA - Execução")
+    janela_mepa.geometry("600x500")
+    janela_mepa.configure(bg="#1e1e1e")
+
+    label_titulo_mepa = tk.Label(
+        janela_mepa, 
+        text="MÁQUINA VIRTUAL MEPA - INTERPRETADOR", 
+        bg="#2d2d2d", 
+        fg="#00ff00", 
+        font=("Consolas", 11, "bold"),
+        pady=10
+    )
+    label_titulo_mepa.pack(fill="x")
+
+    console_text = tk.Text(
+        janela_mepa, 
+        bg="#121212", 
+        fg="#00ff00", 
+        font=("Consolas", 11),
+        bd=0, 
+        padx=15, 
+        pady=15
+    )
+    console_text.pack(fill="both", expand=True)
+
+    def entrada_mepa():
+        val = simpledialog.askinteger("Entrada MEPA (LEIT)", "Digite um número inteiro:", parent=janela_mepa)
+        return val if val is not None else 0
+
+    def saida_mepa(texto):
+        console_text.insert(tk.END, str(texto) + "\n")
+        console_text.see(tk.END)
+        janela_mepa.update() # Garante a atualização imediata da janela sem travar
+
+    def rodar():
+        try:
+            interpreter = Interpreter.Interpreter(
+                instructions=instrucoes_mepa_globais,
+                input_callback=entrada_mepa,
+                output_callback=saida_mepa
+            )
+            interpreter.run()
+        except Exception as e:
+            console_text.insert(tk.END, f"\nErro de Execução MEPA: {e}\n")
+
+    # Inicia a execução imediatamente após a abertura da janela
+    janela_mepa.after(100, rodar)
+
+# Botão no topo para Executar MEPA
+btn_exec_mepa = criar_botao_topo("Executar MEPA", primary=False, command=executar_interpretador_janela_flutuante)
 
 mostrar(frame_codigo)
 root.mainloop()

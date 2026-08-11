@@ -13,6 +13,7 @@ class Symbol:
     lexical_level: int = 0
     scope: Optional[str] = None
     active: bool = True
+    end_rel: int = None
 
 
 
@@ -22,6 +23,7 @@ class SymbolTable:
         self.current_level = 0
         self.scope_stack = ["global"]
         self.counter = 1
+        self.end_counter = -1
 
         self._insert_builtins()
 
@@ -47,9 +49,19 @@ class SymbolTable:
     def current_scope(self):
         return self.scope_stack[-1]
 
-    def insert(self, name=None, type=None, category=None, value=None, passed_as=None):
+    def insert(self, name=None, type=None, category=None, value=None, passed_as=None, end_rel=None):
 
-        symbol = Symbol(id=self.counter, name=name, type=type, category=category, value=value, passed_as=passed_as, lexical_level=self.current_level, scope=self.current_scope())
+        if category == "variável":
+            # pesquisar se já existe uma variável com o mesmo nome no escopo atual
+            for symbol in self.symbols:
+                if symbol.name == name and symbol.lexical_level == self.current_level and symbol.active:
+                    return None  # variável já existe no escopo atual
+            end_rel = self.end_counter
+            self.end_counter += 1
+        else:
+            end_rel = None
+                
+        symbol = Symbol(id=self.counter, name=name, type=type, category=category, value=value, passed_as=passed_as, lexical_level=self.current_level, scope=self.current_scope(), end_rel=end_rel)
 
         self.symbols.append(symbol)
         self.counter += 1
